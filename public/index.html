@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playwright Test Builder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d1117; --surface: #161b22; --border: #30363d;
+      --accent: #58a6ff; --accent2: #7c3aed; --text: #e6edf3;
+      --muted: #8b949e; --success: #3fb950; --radius: 12px;
+    }
+    body {
+      font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 3rem 1rem;
+    }
+    .container { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 2rem; }
+    .brand { display: flex; align-items: center; gap: .75rem; margin-bottom: 0.5rem; }
+    .brand .icon {
+      width: 42px; height: 42px; background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+    }
+    .brand h1 { font-size: 1.25rem; font-weight: 600; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem;
+    }
+    label { font-size: .85rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); font-family: inherit; font-size: 1rem; line-height: 1.6; padding: 1rem;
+      resize: vertical; min-height: 110px; outline: none; transition: border-color .2s;
+    }
+    textarea:focus { border-color: var(--accent); }
+
+    .btn {
+      align-self: flex-end; background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; border: none; border-radius: 8px; padding: .75rem 2rem;
+      font-size: .95rem; font-weight: 600; cursor: pointer; transition: transform .1s, opacity .2s;
+    }
+    .btn:hover { opacity: .9; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    .tabs { display: flex; gap: 1rem; border-bottom: 1px solid var(--border); margin-bottom: -1px; }
+    .tab {
+      padding: .75rem 1.25rem; font-size: .9rem; font-weight: 500; color: var(--muted);
+      cursor: pointer; border-bottom: 2px solid transparent; transition: all .2s;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .outputs { display: none; flex-direction: column; gap: 1rem; }
+    .outputs.visible { display: flex; }
+
+    pre {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 1.5rem; font-family: 'JetBrains Mono', monospace; font-size: .85rem;
+      line-height: 1.7; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    }
+    .plan-box { background: #1c2128; border-color: #444c56; }
+
+    .copy-row { display: flex; justify-content: flex-end; margin-top: -0.5rem; }
+    .copy-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: .35rem .85rem; font-size: .8rem; cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .loader {
+      display: none; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="brand">
+    <div class="icon">🚀</div>
+    <h1>Playwright Test Builder</h1>
+  </div>
+
+  <div class="card">
+    <label for="scenario">Scenario Description</label>
+    <textarea id="scenario" placeholder="Describe what you want to test (e.g. login to site, search for items, verify results)"></textarea>
+    <button class="btn" id="genBtn" onclick="generate()">
+      <span id="btnText">Generate Plan & Script ↗</span>
+      <div class="loader" id="loader"></div>
+    </button>
+  </div>
+
+  <div class="outputs" id="outArea">
+    <div class="tabs">
+      <div class="tab active" onclick="showTab('plan')">Test Plan</div>
+      <div class="tab" onclick="showTab('script')">Generated Script</div>
+    </div>
+
+    <div id="planContent">
+      <div class="copy-row" style="gap: 0.5rem;">
+        <button class="copy-btn" id="syncBtn" onclick="syncFromPlan()">
+          <span id="syncText">Update Script from Plan 🔄</span>
+          <div class="loader" id="syncLoader" style="width: 14px; height: 14px;"></div>
+        </button>
+        <button class="copy-btn" onclick="copy('plan')">Copy Plan</button>
+      </div>
+      <textarea id="planOutput" class="plan-box" title="You can edit this plan and sync it back to the script" style="height: 400px; font-size: 0.9rem; margin-top: 0.5rem;"></textarea>
+    </div>
+
+    <div id="scriptContent" style="display: none;">
+      <div class="copy-row"><button class="copy-btn" onclick="copy('script')">Copy Script</button></div>
+      <pre id="scriptOutput" style="height: 400px;"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+  let responses = { plan: '', script: '' };
+
+  async function generate() {
+    const scenario = document.getElementById('scenario').value.trim();
+    if (!scenario) return;
+
+    const btn = document.getElementById('genBtn');
+    const loader = document.getElementById('loader');
+    const text = document.getElementById('btnText');
+
+    btn.disabled = true;
+    loader.style.display = 'block';
+    text.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenario })
+      });
+      const data = await res.json();
+      responses = data;
+
+      document.getElementById('planOutput').textContent = data.plan;
+      document.getElementById('scriptOutput').textContent = data.script;
+      document.getElementById('outArea').classList.add('visible');
+      showTab('plan');
+
+      document.getElementById('outArea').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      alert('Error: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      loader.style.display = 'none';
+      text.style.display = 'block';
+    }
+  }
+
+  async function syncFromPlan() {
+    const plan = document.getElementById('planOutput').value.trim();
+    if (!plan) return;
+
+    const btn = document.getElementById('syncBtn');
+    const loader = document.getElementById('syncLoader');
+    const text = document.getElementById('syncText');
+
+    btn.disabled = true;
+    loader.style.display = 'block';
+    text.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/generate-from-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan })
+      });
+      const data = await res.json();
+      responses.script = data.script;
+      document.getElementById('scriptOutput').textContent = data.script;
+      
+      // Flash the script tab to show it updated
+      showTab('script');
+    } catch (e) {
+      alert('Sync failed: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      loader.style.display = 'none';
+      text.style.display = 'block';
+    }
+  }
+
+  function showTab(type) {
+    const tabs = document.querySelectorAll('.tab');
+    tabs[0].classList.toggle('active', type === 'plan');
+    tabs[1].classList.toggle('active', type === 'script');
+
+    document.getElementById('planContent').style.display = type === 'plan' ? 'block' : 'none';
+    document.getElementById('scriptContent').style.display = type === 'script' ? 'block' : 'none';
+  }
+
+  function copy(type) {
+    navigator.clipboard.writeText(responses[type]).then(() => {
+      alert(type.toUpperCase() + ' copied to clipboard!');
+    });
+  }
+</script>
+</body>
+</html>
